@@ -313,6 +313,101 @@ fn a_plugins_column_lists_a_folder_and_keeps_it_closed_in_the_rail() {
     assert_eq!(app.layout.plugin_column_width, 0.0);
 }
 
+/// A server with an icon that only a plugin's column shows (a folded
+/// folder's preview leaves the fifth server out) has its picture asked for
+/// and drawn in the column.
+#[test]
+fn a_server_only_in_a_plugins_column_gets_its_icon_requested_and_drawn() {
+    let (mut app, _data) = preview();
+    let source = folder_plugin();
+    load(&mut app, source.path());
+    let folder = yapfast_core::chat::ServerFolder {
+        id: "discord-folder:22".into(),
+        name: Some("Five".into()),
+        color: Some(0x5865f2),
+    };
+    let icon = "https://cdn.discordapp.com/icons/777/fifth.png?size=128".to_owned();
+    let target = {
+        let mut servers: Vec<yapfast_core::chat::ChatServer> = app
+            .client
+            .state()
+            .servers
+            .iter()
+            .map(|server| (**server).clone())
+            .collect();
+        while servers.len() < 5 {
+            let index = servers.len();
+            let mut extra = servers[0].clone();
+            extra.id = format!("extra-{index}");
+            extra.name = format!("Extra {index}");
+            servers.push(extra);
+        }
+        for server in &mut servers {
+            server.folder = Some(folder.clone());
+        }
+        servers[4].icon = Some(icon.clone());
+        let target = servers[4].id.clone();
+        super::super::change(&mut app, move |state| {
+            state.servers = servers.into_iter().map(Arc::new).collect();
+        });
+        target
+    };
+    // The folder stays closed in the rail, whose preview shows only the
+    // first four servers.
+    assert!(
+        !app.pictures_shown(false).iter().any(|url| url == &icon),
+        "the rail's folded folder leaves the fifth server out"
+    );
+    let column = SideColumn {
+        entries: vec![ColumnEntry {
+            kind: ColumnKind::Folder,
+            id: folder.id,
+            label: String::new(),
+            icon: None,
+            badge: String::new(),
+            unread: false,
+            selected: false,
+            tooltip: None,
+            colour: None,
+        }],
+        folder_faces: true,
+        keep_open: false,
+    };
+    ask(&mut app, Pref::Column(Some(column)));
+    assert!(crate::plugin_column::shown(&app));
+    assert!(
+        app.plugin_column.items.iter().any(|item| item.id == target),
+        "the column lists the server: {:?}",
+        app.plugin_column.items
+    );
+    assert!(
+        app.pictures_shown(false).iter().any(|url| url == &icon),
+        "the column's server icon is asked for"
+    );
+    let face = Arc::new(yapfast_core::chat::Picture {
+        width: 4,
+        height: 4,
+        rgba: yapfast_core::chat::Pixels::new(4, 4, [1_u8, 250, 3, 255].repeat(16)),
+        ..Default::default()
+    });
+    super::super::change(&mut app, move |state| {
+        state.pictures.insert(icon, face);
+    });
+    let mut ui =
+        iced_test::Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+    let (_, _, rgba) = super::super::drawn(&mut ui);
+    let drawn = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[..3] == [3, 250, 1])
+        .count();
+    assert!(
+        drawn > 50,
+        "the server's picture is drawn in the column: {drawn} pixels"
+    );
+}
+
 /// A plugin's `ui.open_folder` opens and closes a rail folder as a click
 /// would: the layout keeps it and the core hears the new set.
 #[test]

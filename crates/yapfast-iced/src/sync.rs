@@ -1160,7 +1160,7 @@ impl App {
         };
         // A folded folder may omit the open server from its preview.
         want(crate::window_bar::server_icon(self));
-        for item in &self.rail.items {
+        let mut want_item = |item: &crate::rail::RailItem| {
             want(item.icon.as_deref());
             if let Some(crate::pictures::GroupIcon::Pair(pair)) = &item.group_icon {
                 for member in pair {
@@ -1172,6 +1172,15 @@ impl App {
                     want(icon.as_deref());
                 }
             }
+        };
+        for item in &self.rail.items {
+            want_item(item);
+        }
+        // A plugin's column beside the rail draws its own rows (`plugin_column`),
+        // which the rail keeps folded away.
+        #[cfg(feature = "plugins")]
+        for item in &self.plugin_column.items {
+            want_item(item);
         }
         let (from, to) = (
             self.sidebar.scroll.offset - MARGIN,
